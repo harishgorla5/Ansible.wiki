@@ -1,71 +1,222 @@
-Handlers, Templates (Jinja2), Loops, and Roles
+# 🧑‍🏫 Ansible Training - Day 3 (In-Depth): Handlers, Templates, Loops, and Roles
 
 ---
 
-## 📘 1. What are Handlers?
+## 🔁 1. Handlers – What, Why, and How
 
-Handlers are special tasks that **only run when notified**. They are useful for actions like restarting services after config changes.
+### ✅ What is a Handler?
+A **handler** is a special task that only runs when **explicitly notified** by another task.
 
-### 🔹 Example with Handler
+### ✅ Why Use Handlers?
+Avoid restarting services unnecessarily. Instead, **only restart if something actually changed** — like config files.
+
+### ✅ How Handlers Work
+- A task uses `notify: <handler-name>`
+- If the task causes a **change**, Ansible queues the handler
+- Handlers are run **at the end of the play** (not immediately)
+
+### 🔧 Example:
 
 ```yaml
-- name: Install and configure Apache
-  hosts: web
-  become: true
-  tasks:
-    - name: Install Apache
-      yum:
-        name: httpd
-        state: present
+- name: Copy configuration file
+  copy:
+    src: my.cnf
+    dest: /etc/my.cnf
+  notify: Restart MariaDB
 
-    - name: Copy homepage
-      copy:
-        src: index.html
-        dest: /var/www/html/index.html
-      notify: Restart Apache
-
-  handlers:
-    - name: Restart Apache
-      service:
-        name: httpd
-        state: restarted
+handlers:
+  - name: Restart MariaDB
+    service:
+      name: mariadb
+      state: restarted
 ```
 
 ---
 
-## 📘 2. Templates with Jinja2
+## 🧩 2. Jinja2 Templates – Full Explanation
 
-Templates allow you to create dynamic configuration files using variables.
+### ✅ What is Jinja2?
+A template language that allows:
+- Variable substitution: `{{ var }}`
+- Control structures: `{% if %}`, `{% for %}`
+- Filters: `{{ var | lower }}`, `{{ list | join(',') }}`
 
-### 🔹 Template Example: `index.j2`
+### ✅ Purpose in Ansible:
+To **generate dynamic config files** based on host-specific data.
+
+### 📄 Example Template: `index.html.j2`
 
 ```html
-<h1>Welcome to {{ ansible_hostname }}</h1>
+<h1>Hello from {{ inventory_hostname }}</h1>
+{% if ansible_distribution == "Amazon" %}
+<p>This is Amazon Linux.</p>
+{% endif %}
 ```
 
-### 🔹 Playbook Example
+### 📥 Example Playbook:
 
 ```yaml
-- name: Deploy dynamic homepage
-  hosts: web
-  become: true
-  tasks:
-    - name: Deploy template
-      template:
-        src: index.j2
-        dest: /var/www/html/index.html
+- name: Deploy homepage
+  template:
+    src: index.html.j2
+    dest: /var/www/html/index.html
 ```
 
 ---
 
-## 🔁 3. Loops
+## 🔁 3. Loops – Repeating Tasks
 
-Ansible supports loops to perform tasks repeatedly.
+### ✅ Why Loops?
+To **repeat a task** for each item in a list — like creating users, installing packages, etc.
 
-### 🔹 Example: Create multiple users
+### 📘 Syntax:
+```yaml
+- name: Create users
+  user:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - alice
+    - bob
+    - carol
+```
+
+---
+
+## 📦 4. Roles – Organized Reusable Ansible Content
+
+### ✅ Why Use Roles?
+To **structure and reuse** code for tasks like installing Apache, setting up MariaDB, etc.
+
+### 🧱 Role Structure
+```
+apache/
+├── tasks/main.yml
+├── handlers/main.yml
+├── templates/index.html.j2
+├── vars/main.yml
+```
+
+### 🔧 Generate Role:
+```bash
+ansible-galaxy init apache
+```
+
+### 🔧 Use Role in Playbook:
+```yaml
+- name: Setup Apache
+  hosts: web
+  become: true
+  roles:
+    - apache
+```
+
+---
+
+## 🧪 Real-World Use Case: Deploy LAMP Stack Using All Concepts
+
+### 💡 Goal:
+- Install Apache with dynamic homepage using template
+- Install MariaDB using role
+- Use handlers to restart services on config change
+- Use loops to add system users
+
+---
+
+## 📁 Directory Layout
+
+```
+project/
+├── inventory
+├── site.yml
+├── roles/
+│   ├── apache/
+│   │   ├── tasks/main.yml
+│   │   ├── templates/index.html.j2
+│   │   └── handlers/main.yml
+│   └── mariadb/
+│       ├── tasks/main.yml
+│       ├── templates/my.cnf.j2
+│       └── handlers/main.yml
+```
+
+---
+
+## 🔸 Example: roles/apache/tasks/main.yml
 
 ```yaml
-- name: Add multiple users
+- name: Install Apache
+  yum:
+    name: httpd
+    state: present
+
+- name: Deploy dynamic homepage
+  template:
+    src: index.html.j2
+    dest: /var/www/html/index.html
+  notify: Restart Apache
+```
+
+### 🔸 roles/apache/handlers/main.yml
+
+```yaml
+- name: Restart Apache
+  service:
+    name: httpd
+    state: restarted
+```
+
+### 🔸 roles/apache/templates/index.html.j2
+
+```html
+<h1>Hello from {{ inventory_hostname }}</h1>
+<p>Powered by Ansible</p>
+```
+
+---
+
+## 🔸 roles/mariadb/tasks/main.yml
+
+```yaml
+- name: Install MariaDB
+  yum:
+    name: mariadb-server
+    state: present
+
+- name: Deploy DB config
+  template:
+    src: my.cnf.j2
+    dest: /etc/my.cnf
+  notify: Restart MariaDB
+```
+
+### 🔸 roles/mariadb/handlers/main.yml
+
+```yaml
+- name: Restart MariaDB
+  service:
+    name: mariadb
+    state: restarted
+```
+
+---
+
+## 🔸 site.yml (Main Playbook)
+
+```yaml
+- name: Configure Web Server
+  hosts: web
+  become: true
+  roles:
+    - apache
+
+- name: Configure DB Server
+  hosts: db
+  become: true
+  roles:
+    - mariadb
+
+- name: Add system users
   hosts: all
   become: true
   tasks:
@@ -74,117 +225,21 @@ Ansible supports loops to perform tasks repeatedly.
         name: "{{ item }}"
         state: present
       loop:
-        - user1
-        - user2
-        - user3
+        - dev
+        - qa
+        - ops
 ```
 
 ---
 
-## 📦 4. Roles (Reusable Playbooks)
+## ✅ Summary: What You Practiced Today
 
-Roles are self-contained sets of tasks, variables, files, templates, and handlers organized in a standard structure.
-
-### 🔹 Create a Role
-```bash
-ansible-galaxy init apache
-```
-
-### 🔹 Directory Structure:
-```
-apache/
-├── defaults
-│   └── main.yml
-├── files
-├── handlers
-│   └── main.yml
-├── tasks
-│   └── main.yml
-├── templates
-├── vars
-│   └── main.yml
-```
-
-### 🔹 Use Role in Playbook
-
-```yaml
-- name: Apply Apache role
-  hosts: web
-  become: true
-  roles:
-    - apache
-```
+| Concept   | Real Use |
+|-----------|----------|
+| Handlers  | Restart httpd/mariadb on config change |
+| Jinja2    | Dynamic HTML and config file templates |
+| Loops     | User creation and package installs     |
+| Roles     | Reusable, modular playbooks            |
 
 ---
 
-## 🧪 Real-World Lab
-
-> 🔧 Goal: Use a role to install and configure Apache, using a Jinja2 template for homepage and handlers to restart the service.
-
-### 1. Create role
-```bash
-ansible-galaxy init apache
-```
-
-### 2. `apache/tasks/main.yml`
-```yaml
-- name: Install Apache
-  yum:
-    name: httpd
-    state: present
-
-- name: Deploy homepage
-  template:
-    src: index.j2
-    dest: /var/www/html/index.html
-  notify: Restart Apache
-```
-
-### 3. `apache/handlers/main.yml`
-```yaml
-- name: Restart Apache
-  service:
-    name: httpd
-    state: restarted
-```
-
-### 4. `apache/templates/index.j2`
-```html
-<h1>Hello from {{ inventory_hostname }}</h1>
-```
-
-### 5. Playbook to call role: `site.yml`
-```yaml
-- name: Web Server Setup using Role
-  hosts: web
-  become: true
-  roles:
-    - apache
-```
-
-### 6. Run:
-```bash
-ansible-playbook -i inventory site.yml
-```
-
----
-
-## 🧠 Homework
-
-1. Create a role `mariadb` to install and configure MariaDB
-2. Use a Jinja2 template to configure `/etc/my.cnf`
-3. Use handlers to restart the MariaDB service if the config changes
-
----
-
-## ✅ Summary
-
-| Topic | Covered |
-|-------|---------|
-| Handlers | ✅ |
-| Jinja2 Templates | ✅ |
-| Loops | ✅ |
-| Roles | ✅ |
-| Practical Role-based Playbook | ✅ |
-
----
