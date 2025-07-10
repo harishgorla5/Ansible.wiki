@@ -1,4 +1,4 @@
-# 🧑‍🏫 Ansible Training - Day 3 (In-Depth): Handlers, Templates, Loops, and Roles
+Handlers, Templates, Loops, and Roles
 
 ---
 
